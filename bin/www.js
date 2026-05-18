@@ -4,19 +4,20 @@ import 'dotenv/config';
 import app from '../app.mjs';
 import http from 'http';
 import {cusLogger} from '../cusLogger.mjs';
-import displaySocket from "./displaySocket.mjs";
+// import displaySocket from "./displaySocket.mjs";
 import {performBackgroundTasks, setIntervalPerformBackgroundTasks} from "../actions/backgroundTasks.mjs";
 
 import fs from 'fs';
 import path from 'path';
 import { dirname } from 'path';
 import { fileURLToPath } from 'url';
+import e from 'express';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const reconFileDir = `${__dirname}/../public/recon/`;
 /**
  * Get port from environment and store in Express.
  */
-var port = normalizePort(process.env.PORT || '8030');
+var port = '3000'; //normalizePort(process.env.PORT || '3000');
 app.set('port', port);
 
 /**
@@ -27,7 +28,7 @@ var server = http.createServer(app);
 /**
  * Listen on provided port, on all network interfaces.
  */
-server.listen(port);
+server.listen(port, '127.0.0.1');
 server.on('error', onError);
 server.on('listening', onListening);
 
@@ -41,12 +42,12 @@ let intervalId = await setIntervalPerformBackgroundTasks();
 /**
  * start a displaySocket object
  */
-let displaysocket = await displaySocket();
+// let displaysocket = await displaySocket();
 
 // Optionally, stop the interval when the server closes
 process.on('exit', () => {
   clearInterval(intervalId);
-  displaysocket.close();
+  // displaysocket.close();
 });
 
 /**
@@ -99,23 +100,26 @@ function onError(error) {
 
 function deleteAllFilesInReconDir(folderPath) {
   if (!fs.existsSync(folderPath)) {
-      throw new Error(`The folder "${folderPath}" does not exist.`);
+      // create the folder if it does not exist
+      fs.mkdirSync(folderPath, { recursive: true });
+      cusLogger.info(`create reconFileDir "${folderPath}".`);
+      return;
+      //throw new Error(`The folder "${folderPath}" does not exist.`);
+  } else {
+    // Read the contents of the folder
+    const files = fs.readdirSync(folderPath);
+
+    // Iterate through the files and delete them
+    files.forEach((file) => {
+        const filePath = path.join(folderPath, file);
+        // Ensure only files are deleted (not subdirectories)
+        if (fs.lstatSync(filePath).isFile()) {
+            fs.unlinkSync(filePath); // Deletes the file
+        }
+    });
+    cusLogger.info(`All files in folder "${folderPath}" have been deleted.`);
   }
-
-  // Read the contents of the folder
-  const files = fs.readdirSync(folderPath);
-
-  // Iterate through the files and delete them
-  files.forEach((file) => {
-      const filePath = path.join(folderPath, file);
-
-      // Ensure only files are deleted (not subdirectories)
-      if (fs.lstatSync(filePath).isFile()) {
-          fs.unlinkSync(filePath); // Deletes the file
-      }
-  });
-
-  console.log(`All files in folder "${folderPath}" have been deleted.`);
+  
 }
 
 /**
@@ -135,8 +139,7 @@ function onListening() {
   } catch (error) {
       console.error(`Error: ${error.message}`);
   }
-  cusLogger.info(`Node-isPlayer server started and listening on ${bind}`);
-
+  cusLogger.info(`Node-isPlayer server started and listening on ${addr.address}:${addr.port}`);
   // run performBackgroundTasks for first check contents update
   setTimeout(async () => {
     await performBackgroundTasks();

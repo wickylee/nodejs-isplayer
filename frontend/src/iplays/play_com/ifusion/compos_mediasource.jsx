@@ -1,10 +1,38 @@
-import React, { Fragment } from "react";
+import React, { Fragment, useCallback, useState } from "react";
 import {appHelper} from "../../../lib/apphelper";
 import VideoPlayer from '../videoplayer'
 import { Zoom } from 'react-slideshow-image';
 import 'react-slideshow-image/dist/styles.css';
 
 const ComposMediasource = (props) => {
+  const [playerKey, setPlayerKey] = useState(0);
+  const [consecutiveFailures, setConsecutiveFailures] = useState(0);
+  const [isReloadScheduled, setIsReloadScheduled] = useState(false);
+
+  const handlePlaybackFailure = useCallback(({ consecutiveFailures: failuresFromPlayer }) => {
+    const nextFailures =
+      typeof failuresFromPlayer === "number" ? failuresFromPlayer : consecutiveFailures + 1;
+
+    if (nextFailures >= 3) {
+      if (!isReloadScheduled) {
+        setIsReloadScheduled(true);
+        window.setTimeout(() => {
+          window.location.reload();
+        }, 900);
+      }
+      setConsecutiveFailures(nextFailures);
+      return;
+    }
+
+    setConsecutiveFailures(nextFailures);
+    setPlayerKey((current) => current + 1);
+  }, [consecutiveFailures, isReloadScheduled]);
+
+  const handlePlaybackRecovered = useCallback(() => {
+    setConsecutiveFailures(0);
+    setIsReloadScheduled(false);
+  }, []);
+
   // define mediaSource css style
   let mediaStyle = {
     backgroundRepeat: props.domStyle.backgroundRepeat,
@@ -38,6 +66,10 @@ const ComposMediasource = (props) => {
         videoJsOptions = {
             width: props.domStyle.width,
             height: props.domStyle.height,
+            autoplay: true,
+            muted: true,
+            loop: true,
+            playsinline: true,
             sources: [{
                         src: `${oneMediaSource.content}`,
                         type: `video/${type}`
@@ -80,7 +112,14 @@ const ComposMediasource = (props) => {
         <Fragment>
           {videoJsOptions ? 
             <div className="mediasource" >
-                <VideoPlayer { ...videoJsOptions } />
+                <VideoPlayer
+                  key={`${oneMediaSource.content}-${playerKey}`}
+                  {...videoJsOptions}
+                  reloadOnFatal={false}
+                  maxRecoveryAttempts={3}
+                  onPlaybackFailure={handlePlaybackFailure}
+                  onPlaybackRecovered={handlePlaybackRecovered}
+                />
             </div>
           :
             <>

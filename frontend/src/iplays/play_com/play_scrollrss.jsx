@@ -11,19 +11,28 @@ class PlayScrollRss extends Component {
     super(props);
     this.state = {
       top: "0px",
+      scrollText: "",
+      scrollDuration: 0,
+      animate: false,
+      // speed in pixels per second for scrolling
+      speed: this.props.scrollMsgsStyle.scrollingSpeed || 100,
     };
     this.animation = null;
     this.reloadRssInterval = null;
+    this.containerRef = React.createRef();
+    this.itemRef = React.createRef();
   }
 
   componentDidMount() {
     this.setState({top: this.props.scrollMsgsStyle.padding});
+    console.log("Scroll speed", this.state.speed);
     if ( this.props.rssFeed ) {
         this.loadRssFeedData(this.props.rssFeed);
         //set reload rss feed
         this.reloadRssInterval = setInterval(()=>this.reloadRssFeed(), 1000*60*30);
-         
-      } 
+    } else {
+      this.setState({ scrollText: this.props.content }, () => this.startCssScroll());
+    } 
   }
 
   loadRssFeedData = (rssFeed) => {
@@ -37,12 +46,24 @@ class PlayScrollRss extends Component {
           })
       .then(res => {
           // console.log(res.data);
-          let scrollMsgContent = res.data.join("    ");
-          if (scrollMsgContent.length == 0) {
+          const gotRssFeed = res.data;
+          let scrollMsgContent = "";
+          if (Array.isArray(gotRssFeed)) {
+              gotRssFeed.forEach(item => {
+                let content = item.content || '';
+                // remove <br>, <br/> and <br />
+                content = content.replace(/<br\s*\/?>(?=\s*)/gi, ' ');
+                // remove any remaining HTML tags
+                content = content.replace(/<[^>]+>/g, '');
+                // collapse multiple whitespace to single space
+                content = content.replace(/\s+/g, ' ').trim();
+                scrollMsgContent += `${content}     `;
+              })
+          } else {
             scrollMsgContent = "!!!Rss url not receive have any data !!!";
           }
-          //for start scrolling in farme
-          setTimeout( () =>this.scrollingStart(scrollMsgContent), 100);
+          // set the cleaned text and start CSS-driven scrolling
+          this.setState({ scrollText: scrollMsgContent }, () => this.startCssScroll());
           // setTimeout( () =>this.scrollingStart(scrollMsgContent, this.props.scrollMsgsStyle.scrollingSpeed), 100);
 
         })
@@ -52,14 +73,10 @@ class PlayScrollRss extends Component {
 }
 
 reloadRssFeed = () =>{
-    // console.log("reload rss url content");
-    //clear exists scrolling dom element 
-    $(`#scrollingMsg_${this.props.scrollingMsgId}`).empty()
-    // clearInterval(this.scrollInterval);
-    window.cancelAnimationFrame(this.animation);
-	  this.animation = null;
-    //reload reload rss message 
-    setTimeout( () =>this.loadRssFeedData(this.props.rssFeed), 500);
+  // reload rss message: clear state and fetch anew
+  this.setState({ scrollText: '', animate: false, scrollDuration: 0 });
+  // reload rss message after short delay
+  setTimeout(() => this.loadRssFeedData(this.props.rssFeed), 300);
 }
 
 
@@ -67,13 +84,6 @@ reloadRssFeed = () =>{
 fillMsgWord = (scrollMsgContent) =>{
   let scrollingMsg = $(`#scrollingMsg_${this.props.scrollingMsgId}`);
 
-//   scrollMsgContent.split("").forEach((letter, index)=>{
-//     if (letter==" ") {
-//       scrollingMsg.append($(`<div class="msg-word" style="top: ${this.state.top}" ><span>&nbsp;</span></div>`));
-//     } else {
-//       scrollingMsg.append($(`<div class="msg-word" style="top: ${this.state.top}" ><span>${letter}</span></div>`));
-//     }
-//  });
   scrollMsgContent.split(" ").forEach((word, index)=>{
      scrollingMsg.append($(`<div class="msg-word" style="top: ${this.state.top}; opacity: 0" ><span>${word}</span></div>`));
      scrollingMsg.append($(`<div class="msg-word" style="top: ${this.state.top}; opacity: 0" ><span>&nbsp;</span></div>`));
@@ -91,7 +101,6 @@ fillMsgWord = (scrollMsgContent) =>{
 }
 
 scrollingStart = (scrollMsgContent) =>{
-  // scrollingStart = (scrollMsgContent, scrollingSpeed) =>{
   // console.log("scrollingStart");
   let scrollingMsg = $(`#scrollingMsg_${this.props.scrollingMsgId}`);
   scrollingMsg.empty();
@@ -113,12 +122,6 @@ scrollingStart = (scrollMsgContent) =>{
         offsetX += $( this ).width();
     })
 
-    // clearInterval(this.scrollInterval);
-    // if (this.props.scrollRun) {
-    //   this.scrollInterval = setInterval(() => {
-    //       this.scrollingMove();
-    //   }, scrollingSpeed);
-    // } 
     this.animation = window.requestAnimationFrame(this.scrollingMove);
   }, 700);
 }
@@ -153,9 +156,37 @@ scrollingMove = () =>{
 }
   componentWillUnmount() {
     window.cancelAnimationFrame(this.animation);
-	  this.animation = null;
-    // clearInterval(this.scrollInterval);
-    // clearInterval(this.reloadRssInterval);
+    this.animation = null;
+    clearInterval(this.reloadRssInterval);
+    this.reloadRssInterval = null;
+  }
+
+  startCssScroll = () => {
+    // inject styles once
+    if (!document.getElementById('icast-scrollrss-styles')) {
+      const style = document.createElement('style');
+      style.id = 'icast-scrollrss-styles';
+      style.innerHTML = `
+        .iscroll-wrapper{overflow:hidden;white-space:nowrap}
+        .iscroll-track{display:inline-block;white-space:nowrap;will-change:transform}
+        .iscroll-item{display:inline-block;padding-right:40px}
+        @keyframes iscroll-left{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+      `;
+      document.head.appendChild(style);
+    }
+
+    // measure and start animation
+    setTimeout(()=>{
+      const container = this.containerRef.current;
+      const item = this.itemRef.current;
+      if (!container || !item) return;
+
+      const itemWidth = item.offsetWidth;
+      const pxPerSec = Math.max(1, Number(this.state.speed) || 100); // scrolling speed in px/sec
+      const duration = Math.max(8, itemWidth / pxPerSec);
+
+      this.setState({ scrollDuration: duration, animate: true });
+    }, 80);
   }
 
   render() {
@@ -173,7 +204,12 @@ scrollingMove = () =>{
     return (
         <div className="play-scrollmsgs" style={playScrollmsgsStyle} >
           <div id={`scrollingMsg_${this.props.scrollingMsgId}`} style={scrollMsgsStyle} className="scrolling-content">
-             {/* {scrollMsgContent} */}
+             <div ref={this.containerRef} className="iscroll-wrapper" style={{...scrollMsgsStyle, overflow: 'hidden'}}>
+               <div className="iscroll-track" style={ this.state.animate ? { animation: `iscroll-left ${this.state.scrollDuration}s linear infinite` } : {} }>
+                 <div className="iscroll-item" ref={this.itemRef}>{this.state.scrollText}</div>
+                 <div className="iscroll-item">{this.state.scrollText}</div>
+               </div>
+             </div>
           </div>
       </div>
     );

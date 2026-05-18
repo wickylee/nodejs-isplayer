@@ -19,7 +19,7 @@ class PlayFusionView extends Component {
                   fusionItemRunStatus: [],
                   onLineStatus: getOnLineStatus()
                 };
-    this.onLineStatusChechInterval = null;
+    this.onLineStatusCheckInterval = null;
   }
 
   componentDidMount() {
@@ -30,11 +30,11 @@ class PlayFusionView extends Component {
       this.reloadFusionItemStatuses(this.props.fusionView.id);
       // console.log("onPlaying", this.props.onPlaying);
       if (this.props.onPlaying) {
-        this.builingWebsocketConnection();
+        this.buildingWebsocketConnection();
       }
       
       // keep check onLineStatus whether have change
-      this.onLineStatusChechInterval = setInterval(() => {
+      this.onLineStatusCheckInterval = setInterval(() => {
         // compare is onLineStatus having change
         if(this.state.onLineStatus != getOnLineStatus() ) {
           if (!this.state.onLineStatus && getOnLineStatus() ) { 
@@ -53,7 +53,7 @@ class PlayFusionView extends Component {
 
     } else {
       // try to resume ItemStatus check when player back to online
-      this.onLineStatusChechInterval = setInterval(() => {
+      this.onLineStatusCheckInterval = setInterval(() => {
         if (getOnLineStatus()) {
           window.location.reload()
         } else {
@@ -64,7 +64,7 @@ class PlayFusionView extends Component {
     
   }
 
-  builingWebsocketConnection = () => {
+  buildingWebsocketConnection = () => {
     // 1. Connect first
     WebSocketInstance.connect(this.props.fusionView.id, this.props.wserver);
 
@@ -91,7 +91,7 @@ class PlayFusionView extends Component {
 
 /*
   //websocket data methods
-  builingWebsocketConnection = () => {
+  buildingWebsocketConnection = () => {
     setTimeout(() => {
       //initialize the websocket object
       this.waitForSocketConnection(() => {
@@ -146,7 +146,7 @@ class PlayFusionView extends Component {
     if (this.props.onPlaying) {
       WebSocketInstance.unmountDisconnect();
     }
-    clearInterval(this.onLineStatusChechInterval);
+    clearInterval(this.onLineStatusCheckInterval);
   }
   //end websocket methods
 

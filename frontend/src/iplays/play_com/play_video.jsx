@@ -4,7 +4,11 @@ import VideoPlayer from './videoplayer'
 import {appHelper} from "../../lib/apphelper";;
 
 class PlayVideo extends Component {
-  // state = { playing: false };
+  state = {
+    playerKey: 0,
+    consecutiveFailures: 0,
+    isReloadScheduled: false,
+  };
 
   // handleOnReady = () => {
   //   console.log('OnReady');
@@ -16,6 +20,42 @@ class PlayVideo extends Component {
   //     this.setState({ playing: false });
   // }
 
+  handlePlaybackFailure = ({ reason, consecutiveFailures }) => {
+    this.setState((prevState) => {
+      const nextFailures =
+        typeof consecutiveFailures === "number"
+          ? consecutiveFailures
+          : prevState.consecutiveFailures + 1;
+
+      if (nextFailures >= 3) {
+        if (!prevState.isReloadScheduled) {
+          window.setTimeout(() => {
+            window.location.reload();
+          }, 900);
+        }
+
+        return {
+          consecutiveFailures: nextFailures,
+          isReloadScheduled: true,
+        };
+      }
+
+      return {
+        playerKey: prevState.playerKey + 1,
+        consecutiveFailures: nextFailures,
+      };
+    });
+  };
+
+  handlePlaybackRecovered = () => {
+    if (this.state.consecutiveFailures > 0 || this.state.isReloadScheduled) {
+      this.setState({
+        consecutiveFailures: 0,
+        isReloadScheduled: false,
+      });
+    }
+  };
+
   render() {
     const media = this.props.element.mediasource;
     let mStyle = { padding: "0px" };
@@ -25,6 +65,10 @@ class PlayVideo extends Component {
     const videoJsOptions = {
       width: this.props.element.width,
       height: this.props.element.height,
+      autoplay: true,
+      muted: true,
+      loop: true,
+      playsinline: true,
       sources: [{
         src: `${media.content}`,
         type: `video/${type}`
@@ -32,7 +76,14 @@ class PlayVideo extends Component {
     }
     return (
       <div className="play-video">
-        <VideoPlayer { ...videoJsOptions } />
+        <VideoPlayer
+          key={`${media.content}-${this.state.playerKey}`}
+          {...videoJsOptions}
+          reloadOnFatal={false}
+          maxRecoveryAttempts={3}
+          onPlaybackFailure={this.handlePlaybackFailure}
+          onPlaybackRecovered={this.handlePlaybackRecovered}
+        />
         {/* <ReactPlayer
           ref={el => this._videoRef = el}
           muted={true} 

@@ -1,8 +1,9 @@
 import React, { Component } from 'react';
 
 import { Document, Page, pdfjs } from "react-pdf/dist/esm/entry.webpack";
-// import { pdfjs, Document, Page } from 'react-pdf';
-// pdfjs.GlobalWorkerOptions.workerSrc = `/static/pdfjs.worker.js`;
+// import "react-pdf/dist/esm/entry.webpack";
+// pdfjs.GlobalWorkerOptions.workerSrc = `/static/pdf.worker.js`;
+// pdfjs.GlobalWorkerOptions.workerSrc = "/static/pdf.worker.min.js";
 
 
 class PlayPdf extends Component {

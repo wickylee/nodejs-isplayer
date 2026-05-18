@@ -3,7 +3,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { dirname } from 'path';
-// const __filename = fileURLToPath(import.meta.url);
+import PlayerModel from "./playerModel.mjs";
+import nodeDiskInfo from 'node-disk-info';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 export async function produceMediaFileDownloadList(playerModel) {
@@ -171,7 +173,6 @@ function getMediaFileOfDisplay(displayContent) {
  }
  
  function getMediasourcesStorePathfileName(mediasourceContent) {
-    //  const mediaFile = mediasource.content;
      const storePath = path.dirname(mediasourceContent);
      const file_name = path.basename(mediasourceContent);
      return {"sourcePath": storePath, "fileName": file_name}
@@ -190,4 +191,157 @@ function getVideoThumbnail(videoFilePath) {
     thumbnailPath = thumbnailPath + "/thumbs" + videoFilePath.substring(videoFilePath.lastIndexOf("/"), videoFilePath.length);
     thumbnailPath = thumbnailPath.substring(0, thumbnailPath.lastIndexOf(".")) + ".jpg";
     return {"sourcePath": path.dirname(thumbnailPath), "fileName": path.basename(thumbnailPath)};
+}
+
+// methods for support frontend websocket call function
+function convertToMB(bytes) {
+  return bytes / (1024 * 1024);
+}
+// get directory file list rows
+function getDirListRows(dirFullPath) {
+  let fileListRows = [];
+  if (fs.existsSync(dirFullPath)) {
+      let files = fs.readdirSync(dirFullPath, 'utf8');
+      for (let file of files) {
+        const name = path.basename(file);
+        const ext = path.extname(file);
+        const size = fs.statSync(path.join(dirFullPath, file)).size;
+        const mtime = parseInt(fs.statSync(path.join(dirFullPath, file)).mtimeMs / 1000);
+        
+        fileListRows.push({ "ext": ext, "name": name, "size": size, "date": mtime})
+      }        
+  }
+  return fileListRows;
+}
+
+async function mediaSourceFileList() {
+  let playerModel =  new PlayerModel();
+  await playerModel.bindData();
+  // get default brand source directory file list
+  let fileListRows = [];
+  const mediaPathSplit = playerModel.media_path.split('/')
+  //console.log(`mediaPathSplit: ${mediaPathSplit}`);
+  // #get all brand soruce folder of organiztion
+  const orgMediaPath = path.join(playerModel.frontend_root, mediaPathSplit[1], mediaPathSplit[2]) // .../isplayer/frontend/media/org_2/
+  //console.log(`orgMediaPath: ${orgMediaPath}`);
+  if (fs.existsSync(orgMediaPath)){
+      const sub_folders = fs.readdirSync(orgMediaPath, 'utf8');
+      sub_folders.forEach(folderName=>{
+        if ( folderName.substring(0, 6) == "brand_") {
+          let lookupBrandFolderPath = orgMediaPath +'/' + folderName + '/source/';
+          fileListRows = [...fileListRows, ...getDirListRows(lookupBrandFolderPath)];
+        }
+      })     
+  }
+  
+  // #get webfont directory files
+  const webfontDir = path.join(orgMediaPath, '/webfont/');
+  if (fs.existsSync(webfontDir)){
+    fileListRows = [...fileListRows, ...getDirListRows(webfontDir)];
+  }
+  
+  // # looking for involved iFusion Master images
+  const iFusionMasterMediaSaveDir = path.join(playerModel.frontend_root, '/media/org_1/brand_6/source/');
+  if (fs.existsSync(iFusionMasterMediaSaveDir)){
+    fileListRows = [...fileListRows, ...getDirListRows(iFusionMasterMediaSaveDir)];
+  }
+
+  return fileListRows
+}
+
+function getDeleteFileFullPath(frontend_root, media_path, delFile) {
+    const mediaPath = media_path.split('/');
+    const orgFolder = path.join(frontend_root, mediaPath[1], mediaPath[2]);
+    // console.log("orgFolder", orgFolder);
+    const lookupFolders = fs.readdirSync(orgFolder, 'utf8');
+    let delFileFullPath = "";
+
+    // find in source folder of brands 
+    lookupFolders.forEach( (brandFolder) => {
+      if ( brandFolder.substring(0, 6) == "brand_") {
+        const lookupBrandSourceDir = path.join(orgFolder, brandFolder, "source" );
+        // console.log("sub_folders", lookupBrandSourceDir);
+        const fileListOfSource = fs.readdirSync(lookupBrandSourceDir, 'utf8');
+        if ( fileListOfSource.find( f => f == delFile) ) {
+          delFileFullPath = path.join(lookupBrandSourceDir, delFile);
+        }
+      }
+    });
+
+    // find in webfont folder
+    if ( delFileFullPath == "") {
+      const webfontDir = path.join(orgFolder, "webfont");
+      const fileListOfWebfont = fs.readdirSync(webfontDir, 'utf8');
+      if ( fileListOfWebfont.find( f => f == delFile) ) {
+        delFileFullPath = path.join(webfontDir, delFile);
+      }
+    }
+
+    return delFileFullPath;
+
+}
+
+export async function playerStorageStatus() {
+  // Placeholder for future implementation
+  console.log(`playerStorageStatus`);
+  const mediaSourceList = await mediaSourceFileList();
+  let playerStorage, UsedSpace, freeSpace;
+  try {
+    const disks = nodeDiskInfo.getDiskInfoSync();
+    // console.log('All Disks:', disks);
+    // disks.forEach(dk=>{
+    //   console.log(`Disks: ${dk._filesystem}`);
+    // })
+    let disk = disks[0];
+    // if (disks.find((d) => d._filesystem == "/dev/disk3s1s1")) {
+    //   disk = disks.find((d) => d._filesystem == "/dev/disk3s1s1");
+    // }
+    // console.log('Filesystem:', disk.filesystem);
+    // console.log('Blocks:', disk.blocks);
+    // console.log(`Used: ${disk.used}`);
+    UsedSpace = `${parseInt(convertToMB(disk.used))} GB`;
+    // console.log(`UsedSpace: ${UsedSpace}`);
+
+    // console.log(`Available: ${disk.available}`);
+    freeSpace = `${parseInt(convertToMB(disk.available))} GB`;
+    console.log(`freeSpace: ${freeSpace}`);
+
+    // console.log(`Capacity: ${disk.capacity}`);
+    playerStorage = `${parseInt(convertToMB(disk.used + disk.available))} GB`;
+    console.log(`playerStorage: ${playerStorage}`);
+    return {
+        playerStorage: playerStorage,
+        freeSpace: freeSpace,
+        mediaSourceList: mediaSourceList,
+    };
+  } catch (e) {
+    console.log(e);
+    freeSpace = `--- GB`;
+    playerStorage = `--- GB`;
+    return {
+        playerStorage: playerStorage,
+        freeSpace: freeSpace,
+        mediaSourceList: mediaSourceList,
+    };
+  }
+
+}
+
+export async function playerDeleteFiles(deleteFiles) {
+    // Placeholder for future implementation
+    console.log(`playerDeleteFiles reply`);
+    let playerModel =  new PlayerModel();
+    await playerModel.bindData();
+        try {
+          deleteFiles.forEach( (file) =>{
+              const fileFullPath = getDeleteFileFullPath(playerModel.frontend_root, playerModel.media_path, file['name']);
+              console.log(`to be delete: ${fileFullPath}`);
+              if (fileFullPath != "") fs.unlinkSync(fileFullPath);
+            });
+        } catch (error) {
+            console.log(`Error: ${error.message}`);
+        }  
+
+    const storageStatus = await playerStorageStatus();
+    return storageStatus;
 }

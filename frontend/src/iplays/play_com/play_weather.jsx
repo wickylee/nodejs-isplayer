@@ -16,6 +16,14 @@ class PlayWeather extends Component {
       weatherIconsMap: [],
       currentWeather: null,
       weatherForecast: null,
+      demoData: { weatherIcon: `sky0${1+Math.floor(Math.random() * 9)}.png`,
+                     currentTemperature: 10 + Math.floor(Math.random() * 20),
+                     uvIndex: Math.floor(Math.random() * 3),
+                     humidity: 10 + Math.floor(Math.random() * 70),
+                     forecastIcon: `sky0${1+Math.floor(Math.random() * 9)}.png`,
+                     maxTemperature: 10 + Math.floor(Math.random() * 20),
+                     minTemperature: 10 + Math.floor(Math.random() * 20)
+                    }
     };
     this.getWeatherInterval = null;
   }
@@ -26,8 +34,6 @@ class PlayWeather extends Component {
         this.loadWeatherData();
         this.getWeatherInterval = setInterval( () =>this.loadWeatherData(), (1000 * 60 * 30));
     }
-    
-
   }
 
   loadWeatherData = () => {
@@ -63,7 +69,8 @@ class PlayWeather extends Component {
       let targetIcon =  this.state.weatherIconsMap.find(iconItem => iconItem.mapKey == iconId );
       if (targetIcon) weatherIcon =  targetIcon.file;
     } else {
-      weatherIcon = `sky0${1+Math.floor(Math.random() * 9)}.png`;
+      // weatherIcon = `sky0${1+Math.floor(Math.random() * 9)}.png`;
+      weatherIcon = this.state.demoData.weatherIcon;
     }
     return weatherIcon;
   }
@@ -74,7 +81,8 @@ class PlayWeather extends Component {
     if (this.props.getRealData && this.state.currentWeather) {
       currentTemperature =  this.state.currentWeather.temperature;
     } else {
-      currentTemperature = currentTemperature + Math.floor(Math.random() * 20) ;
+      // currentTemperature = currentTemperature + Math.floor(Math.random() * 20) ;
+      currentTemperature = this.state.demoData.currentTemperature;
     }
     //console.log("currentTemperature", currentTemperature);
     return currentTemperature;
@@ -88,8 +96,8 @@ class PlayWeather extends Component {
       if (this.state.currentWeather.uvIdnex) 
         uvIndexDom = (<div className="uv-Index"> UV : {this.state.currentWeather.uvIdnex}</div>)
     } else {
-      uvIndex = uvIndex + Math.floor(Math.random() * 3) ;
-      uvIndexDom = (<div className="uv-Index"> UV : {uvIndex}</div>)
+      // uvIndex = uvIndex + Math.floor(Math.random() * 3) ;
+      uvIndexDom = (<div className="uv-Index"> UV : {this.state.demoData.uvIndex}</div>)
     }
 
     return uvIndexDom;
@@ -100,7 +108,8 @@ class PlayWeather extends Component {
     if (this.props.getRealData  && this.state.currentWeather) {
       humidity =  this.state.currentWeather.humidity;
     } else {
-      humidity = humidity + Math.floor(Math.random() * 70) ;
+      // humidity = humidity + Math.floor(Math.random() * 70) ;
+      humidity = this.state.demoData.humidity;
     }
     return humidity;
   }
@@ -113,7 +122,8 @@ class PlayWeather extends Component {
       let targetIcon =  this.state.weatherIconsMap.find(iconItem => iconItem.mapKey == forecastItem.forecastIcon );
       if (targetIcon) weatherIcon = targetIcon.file;
     } else {
-      weatherIcon = `sky0${1+Math.floor(Math.random() * 9)}.png`;
+      // weatherIcon = `sky0${1+Math.floor(Math.random() * 9)}.png`;
+      weatherIcon = this.state.demoData.forecastIcon;
     }
     return weatherIcon;
   }
@@ -124,7 +134,8 @@ class PlayWeather extends Component {
       const forecastItem = this.state.weatherForecast[forecastdayIndex];
       maxTemperature =  forecastItem.maxTemperature;
     } else {
-      maxTemperature = maxTemperature + Math.floor(Math.random() * 20) ;
+      // maxTemperature = maxTemperature + Math.floor(Math.random() * 20) ;
+      maxTemperature = this.state.demoData.maxTemperature;
     }
     return maxTemperature;
   }
@@ -135,7 +146,8 @@ class PlayWeather extends Component {
       const forecastItem = this.state.weatherForecast[forecastdayIndex];
       minTemperature =  forecastItem.minTemperature;
     } else {
-      minTemperature = minTemperature + Math.floor(Math.random() * 20) ;
+      // minTemperature = minTemperature + Math.floor(Math.random() * 20) ;
+      minTemperature =  this.state.demoData.minTemperature;
     }
     return minTemperature;
   }
@@ -223,7 +235,6 @@ class PlayWeather extends Component {
               </div>
             </div>
           :""}
-
 
           { this.props.weatherSetting.forecast && forecastDaysName.map((dayName, index)=>(
             <div style={forecastStyle} className="weather-forecast-piece" key={index}> 

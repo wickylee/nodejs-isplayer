@@ -5,7 +5,8 @@ class PlayWebsource extends Component {
 //https://devpro.icast.com.hk/itdevice?id=37
   componentDidMount() {
     const media = this.props.element.mediasource;
-    if(media.media_type.value == "websource" && media.content.indexOf("itdevice")) {
+    //console.log(`media.content.indexOf("itdevice")):`, media.content.indexOf("itdevice"))
+    if(media.media_type.value == "websource" && media.content.indexOf("itdevice") != -1) {
       window.addEventListener("message", this.msgHandler)
       console.log("addEventListener for iTicket print")
     }

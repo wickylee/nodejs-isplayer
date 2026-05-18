@@ -27,8 +27,8 @@ class DigitalClock extends Component {
     let clockhours = $(`#${this.props.clockId} .clock-hours`);
     let clockMinutes = $(`#${this.props.clockId} .clock-minutes`);
     let clockSeconds = $(`#${this.props.clockId} .clock-seconds`);
-    clockDay.html(moment().format("dd"));
-    clockhours.html(moment().format("k"));
+    clockDay.html(moment().format("ddd"));
+    clockhours.html(moment().format("kk"));
     clockMinutes.html(moment().format("mm"));
     clockSeconds.html(moment().format("ss"));
 
@@ -72,19 +72,24 @@ class DigitalClock extends Component {
           <div className="clock-time" style={clockStyle.clockTime} >
             <div className="clock-col">
               <p className="clock-day clock-timer"></p>
-              <p className="clock-label">Day</p>
+              {/* <p className="clock-label">Day</p> */}
+            </div>
+            <div className="clock-col">
+              <p className="clock-timer" style={{fontSize: "0.75em", opacity: 0.5}}>: </p>
             </div>
             <div className="clock-col">
               <p className="clock-hours clock-timer"></p>
-              <p className="clock-label">Hours</p>
+              {/* <p className="clock-label">Hours</p> */}
             </div>
+            <div className="clock-col"><p className="clock-timer" style={{fontSize: "0.75em", opacity: 0.5}}>: </p></div>
             <div className="clock-col">
               <p className="clock-minutes clock-timer"></p>
-              <p className="clock-label">Minutes</p>
+              {/* <p className="clock-label">Minutes</p> */}
             </div>
+            <div className="clock-col"><p className="clock-timer" style={{fontSize: "0.75em", opacity: 0.5}}>: </p></div>
             <div className="clock-col">
               <p className="clock-seconds clock-timer"></p>
-              <p className="clock-label">Seconds</p>
+              {/* <p className="clock-label">Seconds</p> */}
             </div>
           </div>
         

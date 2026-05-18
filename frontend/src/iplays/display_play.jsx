@@ -8,15 +8,22 @@ import {
   setLayoutBlockClips,
 } from "../store/onplaying/onplayingSlice";
 import axios from "axios";
-// import { axiosPrivate } from "../lib/axiosApi";
 import $ from "jquery";
 import {appHelper} from "../lib/apphelper";
 import "../scss/player.scss";
 import PlayFrame from "./play_com/play_frame";
 import moment from "moment";
+import html2canvas from "html2canvas";
+import Canvas2Image from "canvas2image-2";
+import DisplayWebSocketInstance from "./displayWebSocket";
 
 axios.defaults.xsrfCookieName = "csrftoken";
 axios.defaults.xsrfHeaderName = "X-CSRFToken";
+
+const getOnLineStatus = () =>
+  typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+    ? navigator.onLine
+    : false;
 
 /* data structure 
   playlist {...placyclips[ 
@@ -32,6 +39,7 @@ class DisplayPlay extends Component {
   constructor(props) {
     super(props);
     this.state = {
+      playerConfig: null,
       onPlaying: true,
       brand: null,
       playlist: null,
@@ -47,7 +55,6 @@ class DisplayPlay extends Component {
       playingDate: null,
       partialUpdate: null,
       //--
-      getPreviewContentApi: `/api/player/previewcontent/`,
       getContentApi: `/api/player/content/`,
       getPublishTimeApi: `/api/player/publishtime_v2/`,
       //--
@@ -56,48 +63,19 @@ class DisplayPlay extends Component {
       checkMidnightPassInterval: null,
       //--
       countClipChangeInterval: null,
-      changeNextClipTime: 0
+      changeNextClipTime: 0,
+      onLineStatus: getOnLineStatus()
     };
+
+    this.onLineStatusCheckInterval = null;
   }
 
   componentDidMount() {
     //get the application config and display and playlist
     if (this.props.preview) {
       console.log("get preview non-publish display content");
-      // axiosPrivate(this.props.auth, this.props.dispatch)
-      // .get(this.state.getPreviewContentApi)
-      // .then((res) => {
-      //   //console.log("res", res.data);
-      //   this.props.setAppSetting(res.data.appSetting);
-      //   this.props.setPlayingDisplay(res.data.display);
-      //   this.props.setDisplayPlaylists(res.data.playlists);
-      //   this.props.setLayoutBlockClips(res.data.layoutBlockClips);
-      //   //--
-      //   const todayPlaylist = this.getTodayPlaylist(res.data.playlists);
-      //   this.setState({ brand: res.data.brand, playlist: todayPlaylist, onPlaying: false });
-      //   setTimeout(() => {
-      //     this.startPlaylist(todayPlaylist);
-      //   }, 200);
-      // })
-      // .catch((err) => {
-      //   console.log(appHelper.handleApiFailed(err));
-      // });
   } else if ( this.props.secure ){
       console.log("get secure display content");
-      // axiosPrivate(this.props.auth, this.props.dispatch)
-      // .get(`${this.state.getContentApi}securecontent/`)
-      //   .then((res) => {
-      //     //console.log("res", res.data);
-      //     this.frontendSetStateContent(res.data);
-      //   })
-      //   .catch((err) => {
-      //     console.log(appHelper.handleApiFailed(err));
-      //   });
-
-      // //start a time for check the publish time have changed that display
-      // setInterval(() => {
-      //   this.comparePublishTime();
-      // }, 30 * 1000);
     } else {
       // get published display content
       axios
@@ -110,6 +88,10 @@ class DisplayPlay extends Component {
         .then((res) => {
           //console.log("res", res.data);
           this.frontendSetStateContent(res.data);
+
+          //after get content start display websocket
+          this.startDisplayWebsocket();
+
         })
         .catch((err) => {
           console.log(appHelper.handleApiFailed(err));
@@ -127,6 +109,107 @@ class DisplayPlay extends Component {
 
   }
   
+    startDisplayWebsocket = () => {
+    //check player whether online
+    console.log("onLineStatus", this.state.onLineStatus);
+    if (this.state.onLineStatus) {
+        this.buildWebsocketConnection();
+      
+      // keep check onLineStatus whether have change
+      this.onLineStatusCheckInterval = setInterval(() => {
+        // compare is onLineStatus having change
+        const checkOnLineStatus = getOnLineStatus();
+        if(this.state.onLineStatus != checkOnLineStatus) {
+          if (!this.state.onLineStatus && checkOnLineStatus ) { 
+            // incases if onLineStatus from false resume to true then reload page
+            console.log("play onLineStatus resumed!");
+            window.location.reload();
+          } else {
+            // incases if onLineStatus from false resume to true then reload page
+            console.log("play become offline!");
+          }
+        }
+        // keep update onLineStatus value
+        this.setState({onLineStatus: checkOnLineStatus})
+      }, 10*1000);
+
+    } else {
+      // try to resume ItemStatus check when player back to online
+      this.onLineStatusCheckInterval = setInterval(() => {
+        if (getOnLineStatus()) {
+          window.location.reload()
+        } else {
+          console.log("play still offline!");
+        }
+      }, 10*1000);
+    }
+  };
+
+  buildWebsocketConnection = () => {
+    //console.log("this.state.playerConfig", this.state.playerConfig);    
+    // 1. Connect first
+    DisplayWebSocketInstance.connect(this.state.playerConfig);
+    // 2. Wait for connection, then add callbacks
+    this.waitForSocketConnection(() => {
+      DisplayWebSocketInstance.addCallbacks(
+        this.captureScreenCallback.bind(this),
+        this.refreshBrowserCallback.bind(this),
+      );
+    });
+  };
+
+  waitForSocketConnection = (callback) => {
+    const checkConnection = () => {
+      if (DisplayWebSocketInstance.state() === 1) {
+        console.log("Connection is made");
+        callback();
+      } else {
+        console.log("Waiting for WebSocket connection...");
+        setTimeout(checkConnection, 500);
+      }
+    };
+    checkConnection();
+  };
+
+  captureScreenCallback = (data) => {
+    console.log("captureScreenCallback received data:", data);
+    
+    html2canvas(document.querySelector("#playFrameContainer")).then(canvas => {
+      var context = canvas.getContext("2d");
+      context.mozImageSmoothingEnabled = false;
+      context.webkitImageSmoothingEnabled = false;
+      context.msImageSmoothingEnabled = false;
+      context.imageSmoothingEnabled = false;
+
+      const resizedWidth = 480;
+      const scaleFactor = resizedWidth / canvas.width;
+      const resizedHeight = canvas.height * scaleFactor;
+      var image = Canvas2Image.convertToPNG(
+        canvas,
+        resizedWidth,
+        resizedHeight
+      );
+      var image_data = $(image).attr("src");
+      DisplayWebSocketInstance.sendMessage({
+            command: "player_reply_display",
+            socketData: {
+              playerIKey: this.state.playerConfig.name,
+              replyMsg: "replyScreen",
+              playerType: "android-device",
+              screenImage: image_data
+            }
+          });
+      console.log("Screen capture sent");
+    });
+  
+  }
+
+  refreshBrowserCallback = (data) => {
+    console.log("refreshBrowserCallback received data:", data);
+    window.location.reload()
+  };
+
+
   // Detect whether the playback content fits the window size
   detectContentFitWithWindowSize = (display) =>{
     let curWin_width = $(window).width();
@@ -139,16 +222,10 @@ class DisplayPlay extends Component {
       wrapScale = widthScale;
       if (widthScale > heightScale) wrapScale = heightScale;
     }
-    // console.log("size output:", curWin_width,curWin_height);
-    // console.log("curWrapScale:", $(".screen-wrap").attr("wrapScale"));
-    // console.log("new wrapScale:", wrapScale.toString());
     if ( wrapScale.toString() != $(".screen-wrap").attr("wrapscale") ) {
       console.log("Content scale not match window size, to do dispaly reload!");
       location.reload(false);
     } 
-    // else {
-    //   console.log("Content scale match window size!");
-    // }
   }
 
   frontendSetStateContent = (resData) =>{
@@ -172,6 +249,7 @@ class DisplayPlay extends Component {
       console.log(`todayPlaylist: ${todayPlaylist.name}, days: ${todayPlaylist.days}`);
 
       this.setState({
+        playerConfig: resData,
         brand: displayContent.brand,
         playlist: todayPlaylist,
         publishTime: Date.parse(resData.publish_at),
@@ -188,9 +266,7 @@ class DisplayPlay extends Component {
     this.setState({ playingDay: playingDate.toJSON().slice(0, 10)})
     this.state.checkMidnightPassInterval = setInterval(() => {
                                                 let checkDate = new Date();
-
                                                 // console.log(`checkMidnightPass : ${this.state.playingDay} <> ${checkDate.toJSON().slice(0, 10)}`);
-
                                                 if (this.state.playingDay != checkDate.toJSON().slice(0, 10) ) {
                                                   console.log("todo : midnightpass reload ");
                                                   location.reload(false);
@@ -198,9 +274,7 @@ class DisplayPlay extends Component {
                                               }, 1000 * 60);
   }
 
-  getPartailUpdateContent =() =>{
-    //when Secure Display is actived then must use  axiosPrivate connector and call securecontent aply
-    // axios.get(`${this.state.getContentApi}${this.props.secure? "securecontent" : "directcontent"}/`,
+  getPartialUpdateContent =() =>{
     axios.get(this.state.getContentApi,
           {
             headers: {
@@ -223,7 +297,7 @@ class DisplayPlay extends Component {
                 playlistFrames.push(clipframe.frame);
               })
             })
-            let updateFrame = null//this.state.currenFrame;
+            let updateFrame = null;
             playlistFrames.forEach(frame=>{
               if (frame.id == this.state.currenFrame.id) {
                 updateFrame = frame;
@@ -249,7 +323,6 @@ class DisplayPlay extends Component {
           }
         })
       .then((res) => {
-        //{"publish_at": display.publish_at, "partial_update": display.partial_update}
         const lastPublishTime = Date.parse(res.data.publish_at);
         if (lastPublishTime > this.state.publishTime) {
           console.log("todo : page reload ");
@@ -262,7 +335,7 @@ class DisplayPlay extends Component {
         if (lastPartialUpdate){
           if (lastPartialUpdate > this.state.partialUpdate) {
             console.log("todo : partial update ");
-            this.getPartailUpdateContent()
+            this.getPartialUpdateContent()
           } else {
             console.log("no partial updat");
           }
@@ -374,8 +447,6 @@ class DisplayPlay extends Component {
       set_currentClip = playlist.playclips[playClipIndex].clip;
       set_frame = set_currentClip.clipframes[0].frame;
     }
-    // console.log("repeatCount:", repeatCount);
-    // console.log("start Frame: ", 0);
 
     this.setState({
       playClipIndex: playClipIndex,
@@ -555,7 +626,7 @@ class DisplayPlay extends Component {
 
       $(".screen-wrap").attr("wrapScale", wrapScale )
     }
-    // this.setState({curWrapScale: wrapScale});
+
     return style;
   };
 
@@ -572,7 +643,11 @@ class DisplayPlay extends Component {
     clearTimeout(this.state.playFrameTimeout);
     clearTimeout(this.state.playClipTimeout);
     clearInterval(this.state.checkMidnightPassInterval);
-    
+    if (this.props.onPlaying) {
+      DisplayWebSocketInstance.unmountDisconnect();
+    }
+
+    clearInterval(this.onLineStatusCheckInterval);
   }
 
   render() {
@@ -613,11 +688,13 @@ class DisplayPlay extends Component {
                     key={this.state.currenFrame.id}
                     style={{ zIndex: "100" }}
                   >
+                   <div id="playFrameContainer" style={{width: '100%', height: '100%'}}>
                     <PlayFrame
                       frame={this.state.currenFrame}
                       appSetting={this.props.appSetting}
                       onPlaying={this.state.onPlaying}
                     />
+                    </div>
                   </div>
                 ) : (
                   <div className="content-msg">{this.state.contentMsg}</div>
@@ -635,8 +712,9 @@ class DisplayPlay extends Component {
 
 const mapStateToProps = (state) => {
   return {
-    //auth: state.auth,
     appSetting: state.appconfig.appSetting,
+    iserver: state.onplaying.iserver,
+    wserver: state.onplaying.wserver,
     playingDisplay: state.onplaying.playingDisplay,
     displayPlaylists: state.onplaying.displayPlaylists,
     layoutBlockClips: state.onplaying.layoutBlockClips,

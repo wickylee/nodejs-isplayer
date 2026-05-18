@@ -4,7 +4,7 @@ import PlayImage from "./play_image";
 import PlayPdf from "./play_pdf";
 import PlayWebsource from "./play_websource";
 import PlayVideo from "./play_video";
-import PlayScrollMsgs from "./play_scrollmsgs";
+// import PlayScrollMsgs from "./play_scrollmsgs";
 import PlayScrollRss from "./play_scrollrss";
 import PlayAnimateText from "./play_animatetext";
 import PlayFrameLayout from "./play_framelayout";
@@ -55,22 +55,25 @@ const PlayElement = (props) => {
         break;
       case "scrollmsgs":
         if (eMediasource.content == "rssFeedUrl") {
-          elementContent = <PlayScrollRss scrollingMsgId={props.element.id} scrollRun={true} onPlaying={props.onPlaying} 
-                          scrollMsgsStyle={JSON.parse(eMediasource.style.css)}
-                          rssFeed = {eMediasource.file_path }
-                          content = {eMediasource.content}
-                          element={props.element} />
+          elementContent = <PlayScrollRss 
+            scrollingMsgId={props.element.id} scrollRun={true} onPlaying={props.onPlaying}
+            scrollMsgsStyle={JSON.parse(eMediasource.style.css)}
+            rssFeed={eMediasource.file_path}
+            content={eMediasource.content}
+            element={props.element} />
         } else {
-          elementContent = <PlayScrollMsgs scrollingMsgId={props.element.id} scrollRun={true} onPlaying={props.onPlaying} 
-                        scrollMsgsStyle={JSON.parse(eMediasource.style.css)}
-                        content = {eMediasource.content}
-                        msgImage = {eMediasource.file_path}
-                        element={props.element} />
+           elementContent = <PlayScrollRss
+            scrollingMsgId={props.element.id} scrollRun={true} onPlaying={props.onPlaying}
+            scrollMsgsStyle={JSON.parse(eMediasource.style.css)}
+            rssFeed={null}
+            content={eMediasource.content}
+            msgImage={eMediasource.file_path}
+            element={props.element} />
         }
-        
         break;
       case "animatetext":
           elementContent = <PlayAnimateText element={props.element} renderSize={{width: renderStyle.width , height: renderStyle.height}} appSetting={props.appSetting} onPlaying={props.onPlaying} />;
+          renderStyle.overflow = "visible";
           break;
       case "clock":
         elementContent = <PlayClock element={props.element} renderSize={{width: renderStyle.width , height: renderStyle.height}} appSetting={props.appSetting} onPlaying={props.onPlaying} />

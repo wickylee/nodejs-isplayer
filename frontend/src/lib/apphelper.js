@@ -108,7 +108,79 @@ class AppHelper {
     return numValue;
   };
 
+    evaluateAnimeExpression = function (expression, index = 0) {
+    if (typeof expression !== "string") return Number(expression) || 0;
+
+    const rawExpr = expression.replace(/\bindex\b/g, String(index));
+    if (/[^0-9+\-*/%().\s]/.test(rawExpr)) return 0;
+
+    const expr = rawExpr.replace(/\s+/g, "");
+    if (!expr.length) return 0;
+
+    let pos = 0;
+    const parseNumber = () => {
+      const start = pos;
+      while (pos < expr.length && /[0-9.]/.test(expr[pos])) pos += 1;
+      const value = Number(expr.slice(start, pos));
+      if (Number.isNaN(value)) throw new Error("Invalid number");
+      return value;
+    };
+
+    const parseFactor = () => {
+      if (expr[pos] === "+") {
+        pos += 1;
+        return parseFactor();
+      }
+      if (expr[pos] === "-") {
+        pos += 1;
+        return -parseFactor();
+      }
+      if (expr[pos] === "(") {
+        pos += 1;
+        const value = parseExpression();
+        if (expr[pos] !== ")") throw new Error("Unbalanced parenthesis");
+        pos += 1;
+        return value;
+      }
+      return parseNumber();
+    };
+
+    const parseTerm = () => {
+      let value = parseFactor();
+      while (pos < expr.length && ["*", "/", "%"].includes(expr[pos])) {
+        const op = expr[pos];
+        pos += 1;
+        const rhs = parseFactor();
+        if (op === "*") value *= rhs;
+        if (op === "/") value = rhs === 0 ? 0 : value / rhs;
+        if (op === "%") value = rhs === 0 ? 0 : value % rhs;
+      }
+      return value;
+    };
+
+    const parseExpression = () => {
+      let value = parseTerm();
+      while (pos < expr.length && ["+", "-"].includes(expr[pos])) {
+        const op = expr[pos];
+        pos += 1;
+        const rhs = parseTerm();
+        if (op === "+") value += rhs;
+        if (op === "-") value -= rhs;
+      }
+      return value;
+    };
+
+    try {
+      const result = parseExpression();
+      if (pos !== expr.length || Number.isNaN(result)) return 0;
+      return result;
+    } catch (error) {
+      return 0;
+    }
+  };
+
   applyAnimeTimeline = function (animeTimeline, animateTextId = null) {
+    const evaluateExpression = this.evaluateAnimeExpression;
     let _animeTimeline = JSON.parse(JSON.stringify(animeTimeline)); //Deep Copy animeTimeline data
     _animeTimeline.forEach((timelineKeyset, i) => {
       Object.keys(timelineKeyset).forEach((propertyKey) => {
@@ -140,7 +212,7 @@ class AppHelper {
             };
           } else {
             _animeTimeline[i][propertyKey] = function (el, index) {
-              return eval(expression);
+              return evaluateExpression(expression, index);
             };
           }
         }
